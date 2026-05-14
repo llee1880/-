@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>소방 장비 이력 관리 시스템</title>
+    <!-- QR 코드 생성을 위한 외부 라이브러리 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root {
+            --fire-red: #d32f2f;
+            --dark-gray: #333;
+            --light-bg: #f8f9fa;
+        }
+
+        body {
+            font-family: 'Pretendard', -apple-system, sans-serif;
+            background-color: var(--light-bg);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        h2 {
+            color: var(--fire-red);
+            border-left: 5px solid var(--fire-red);
+            padding-left: 15px;
+            margin-bottom: 25px;
+        }
+
+        /* 입력 영역 */
+        .input-section {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            background: #f1f3f5;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .input-group label {
+            font-weight: 600;
+            font-size: 0.9rem;
+            margin-bottom: 5px;
+            color: var(--dark-gray);
+        }
+
+        input {
+            padding: 10px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+
+        button {
+            grid-column: 1 / -1;
+            padding: 12px;
+            background-color: var(--fire-red);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 1.1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background-color: #b71c1c;
+        }
+
+        /* 테이블 영역 */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #dee2e6;
+            text-align: center;
+        }
+
+        th {
+            background-color: #e9ecef;
+            color: var(--dark-gray);
+        }
+
+        .qr-thumb {
+            width: 60px;
+            height: 60px;
+            cursor: pointer;
+            border: 1px solid #eee;
+            transition: transform 0.2s;
+        }
+
+        .qr-thumb:hover {
+            transform: scale(1.1);
+        }
+
+        /* 모달 스타일 */
+        #modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            text-align: center;
+            position: relative;
+        }
+
+        #modal-qr-large {
+            margin-bottom: 20px;
+        }
+
+        .modal-info {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+
+        .close-btn {
+            padding: 10px 25px;
+            background: var(--dark-gray);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        /* 인쇄 시 테이블 최적화 */
+        @media print {
+            .input-section, button, .close-btn { display: none; }
+            .container { box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>장비 이력 관리 QR 생성기</h2>
+    
+    <div class="input-section">
+        <div class="input-group">
+            <label>장비 번호</label>
+            <input type="text" id="eqNum" placeholder="예: 2026-PUMP-01">
+        </div>
+        <div class="input-group">
+            <label>장비명</label>
+            <input type="text" id="eqName" placeholder="예: 공기호흡기">
+        </div>
+        <div class="input-group">
+            <label>내용연수 (년)</label>
+            <input type="text" id="lifespan" placeholder="예: 10">
+        </div>
+        <div class="input-group">
+            <label>입력일자</label>
+            <input type="date" id="regDate">
+        </div>
+        <button onclick="addEquipment()">QR 코드 생성 및 목록 추가</button>
+    </div>
+
+    <table id="eqTable">
+        <thead>
+            <tr>
+                <th>입력일자</th>
+                <th>장비번호</th>
+                <th>장비명</th>
+                <th>내용연수</th>
+                <th>QR (클릭 시 확대)</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody">
+            <!-- 데이터 행 추가 위치 -->
+        </tbody>
+    </table>
+</div>
+
+<!-- 확대 모달 -->
+<div id="modal" onclick="closeModal()">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <div id="modal-info" class="modal-info"></div>
+        <div id="modal-qr-large"></div>
+        <p style="color:#666; font-size:0.9rem;">이미지를 우클릭하여 저장할 수 있습니다.</p>
+        <button class="close-btn" onclick="closeModal()">닫기</button>
+    </div>
+</div>
+
+<script>
+    // 페이지 로드 시 오늘 날짜 자동 설정
+    document.getElementById('regDate').value = new Date().toISOString().substring(0, 10);
+
+    function addEquipment() {
+        const num = document.getElementById('eqNum').value;
+        const name = document.getElementById('eqName').value;
+        const life = document.getElementById('lifespan').value;
+        const date = document.getElementById('regDate').value;
+
+        if (!num || !name) {
+            alert("장비 번호와 장비명은 필수 입력 항목입니다.");
+            return;
+        }
+
+        // QR 데이터 구성 (스캔 시 표시될 텍스트)
+        const qrContent = `[소방장비정보]\n번호: ${num}\n품명: ${name}\n연수: ${life}년\n등록: ${date}`;
+
+        const tbody = document.getElementById('tableBody');
+        const row = tbody.insertRow(0); // 최신 항목을 위로
+
+        row.innerHTML = `
+            <td>${date}</td>
+            <td><strong>${num}</strong></td>
+            <td>${name}</td>
+            <td>${life}년</td>
+            <td><div class="qr-thumb" id="qr-${num}" onclick="openModal('${qrContent}', '${num} - ${name}')"></div></td>
+        `;
+
+        // 섬네일용 QR 코드 생성
+        new QRCode(document.getElementById(`qr-${num}`), {
+            text: qrContent,
+            width: 60,
+            height: 60,
+            correctLevel : QRCode.CorrectLevel.H
+        });
+
+        // 입력창 초기화 (일자 제외)
+        document.getElementById('eqNum').value = '';
+        document.getElementById('eqName').value = '';
+        document.getElementById('lifespan').value = '';
+    }
+
+    function openModal(content, title) {
+        const modal = document.getElementById('modal');
+        const modalQr = document.getElementById('modal-qr-large');
+        const modalInfo = document.getElementById('modal-info');
+
+        modalQr.innerHTML = ""; // 이전 QR 초기화
+        modalInfo.innerText = title;
+
+        // 확대용 QR 코드 생성
+        new QRCode(modalQr, {
+            text: content,
+            width: 300,
+            height: 300,
+            correctLevel : QRCode.CorrectLevel.H
+        });
+
+        modal.style.display = 'flex';
+    }
+
+    function closeModal() {
+        document.getElementById('modal').style.display = 'none';
+    }
+</script>
+
+</body>
+</html>
